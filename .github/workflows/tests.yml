@@ -7,14 +7,15 @@ on:
 jobs:
   test:
     runs-on: ubuntu-latest
+    # Official Python images, so old versions (3.9 = RHEL/Rocky 8 python39) stay testable
+    # after the runner image stops shipping them.
+    container: python:${{ matrix.python-version }}-slim
     strategy:
+      fail-fast: false
       matrix:
         python-version: ["3.9", "3.12"]
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
-        with:
-          python-version: ${{ matrix.python-version }}
+      - uses: actions/checkout@v5
       - run: pip install -e ".[dev]"
       - run: pytest -q
       - run: bash -n install.sh && bash -n run_local.sh && bash -n packaging/make_bundle.sh
