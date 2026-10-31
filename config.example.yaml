@@ -24,3 +24,17 @@ thresholds:
   bandwidth_bytes_rate: 2147483648       # 2 GiB/s
   bandwidth_sustain_s: 300
   critical_factor: 4
+
+# --- login ---
+auth: local                              # local | ldap | none (none = no login, development only)
+users_file: /etc/iotrace/users.json      # managed with iotrace-users / iotrace-ctl users
+secret_key: ""                           # REQUIRED in production; set via IOTRACE_SECRET_KEY instead
+session_hours: 12
+cookie_secure: false                     # true when served over HTTPS
+user_scope: own                          # what non-admins see: own | all
+admin_users: ""                          # comma separated (LDAP users who are admins)
+state_dir: /var/lib/iotrace              # alert acknowledgements
+ldap_url: ""                             # ldap://ldap.example.edu or ldaps://...
+ldap_user_dn: "uid={username},ou=People,dc=example,dc=edu"
+ldap_start_tls: false
+ldap_admin_group: ""                     # e.g. cn=hpcadmins,ou=Group,dc=example,dc=edu

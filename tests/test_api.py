@@ -1,43 +1,15 @@
-"""API tests run against a DirectSource fed by the simulator, so no network is needed."""
-
-import time
+"""API data tests (login disabled) against a DirectSource fed by the simulator."""
 
 import pytest
 from fastapi.testclient import TestClient
-from prometheus_client import CollectorRegistry, generate_latest
 
 from iotrace.api.main import create_app
-from iotrace.api.sources import DirectSource
-from iotrace.collector.__main__ import poll_once
-from iotrace.collector.metrics import JobStatsCollector
-from iotrace.collector.simulate import Simulator
 from iotrace.config import Settings
 
 
 @pytest.fixture()
-def client(monkeypatch):
-    real_now = time.time()
-    clock = [real_now - 600]
-    monkeypatch.setattr(time, "time", lambda: clock[0])
-
-    sim = Simulator(n_jobs=30, seed=7)
-    col = JobStatsCollector()
-    reg = CollectorRegistry()
-    reg.register(col)
-    src = DirectSource("unused", window_s=60, start=False)
-
-    def resolver(ids):
-        known = sim.job_info()
-        return {i: known[i] for i in ids if i in known}
-
-    # Feed the last 10 minutes of scrapes, 10 s apart, ending at the real "now".
-    for _ in range(61):
-        poll_once(lambda: (sim.step(), sim.lctl_text())[1], resolver, col, "scratch")
-        src.ingest(generate_latest(reg).decode(), now=clock[0])
-        clock[0] += 10
-    clock[0] -= 10
-
-    app = create_app(Settings(), source=src, notify_loop=False)
+def client(sim_source):
+    app = create_app(Settings(auth="none"), source=sim_source, notify_loop=False)
     with TestClient(app) as c:
         yield c
 
@@ -82,6 +54,17 @@ def test_weekly_report(client):
     assert first["read_bytes"] + first["write_bytes"] > 0
 
 
+def test_timeline_sums_all_jobs(client):
+    body = client.get("/timeline?range_s=600").json()
+    s = body["series"]
+    assert set(s) == {"read_Bps", "write_Bps", "read_iops", "write_iops", "md_ops"}
+    last_write = s["write_Bps"][-1][1]
+    total_now = client.get("/top-jobs?limit=1").json()["summary"]["write_Bps"]
+    assert last_write > 0 and abs(last_write - total_now) / total_now < 0.25
+
+
 def test_dashboard_served(client):
     r = client.get("/")
     assert r.status_code == 200 and "IOTrace" in r.text
+    assert client.get("/static/app.js").status_code == 200
+    assert "script-src 'self'" in r.headers["content-security-policy"]

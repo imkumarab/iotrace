@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import threading
 import time
+from bisect import bisect_left, bisect_right
 from collections import defaultdict, deque
 
 import httpx
@@ -84,16 +85,22 @@ class PrometheusSource:
                     _merge(jobs, s["metric"], "sustained_Bps", float(s["value"][1]))
         return list(jobs.values())
 
-    def job_history(self, job_id: str, range_s: int = 1800, step_s: int = 30) -> dict[str, list]:
+    def _history(self, sel: str, range_s: int, step_s: int) -> dict[str, list]:
         end = time.time()
-        sel = f'{{job_id="{_esc(job_id)}"}}'
+        # A longer range needs a wider rate() window or sparse steps fall between samples.
+        win = f"{max(int(self.window[:-1]), 2 * step_s)}s"
         out = {}
-        for attr, metric in DATA.items():
-            res = self._range(f"sum(rate({metric}{sel}[{self.window}]))", end - range_s, end, step_s)
+        for attr, metric in {**DATA, "md_ops": MD}.items():
+            res = self._range(f"sum(rate({metric}{sel}[{win}]))", end - range_s, end, step_s)
             out[attr] = [(float(t), float(v)) for t, v in res[0]["values"]] if res else []
-        res = self._range(f"sum(rate({MD}{sel}[{self.window}]))", end - range_s, end, step_s)
-        out["md_ops"] = [(float(t), float(v)) for t, v in res[0]["values"]] if res else []
         return out
+
+    def job_history(self, job_id: str, range_s: int = 1800, step_s: int = 30) -> dict[str, list]:
+        return self._history(f'{{job_id="{_esc(job_id)}"}}', range_s, step_s)
+
+    def cluster_history(self, range_s: int = 3600, step_s: int = 60) -> dict[str, list]:
+        """All jobs together: what the file system as a whole is doing."""
+        return self._history("", range_s, step_s)
 
     def totals(self, range_s: int) -> tuple[list[dict], float]:
         """Per-job totals over the range (bytes, ops). Returns (rows, covered_seconds)."""
@@ -217,6 +224,13 @@ class DirectSource:
 
     def job_history(self, job_id: str, range_s: int = 1800, step_s: int = 30,
                     now: float | None = None) -> dict[str, list]:
+        return self._history(lambda lab: lab.get("job_id") == job_id, range_s, step_s, now)
+
+    def cluster_history(self, range_s: int = 3600, step_s: int = 60,
+                        now: float | None = None) -> dict[str, list]:
+        return self._history(lambda lab: True, range_s, step_s, now)
+
+    def _history(self, match, range_s: int, step_s: int, now: float | None) -> dict[str, list]:
         now = time.time() if now is None else now
         name_to_attr = {**{v: k for k, v in DATA.items()}, MD: "md_ops"}
         times = [now - range_s + i * step_s for i in range(range_s // step_s + 1)]
@@ -224,13 +238,20 @@ class DirectSource:
         win = max(self.window, step_s)
         first = float("inf")
         for (name, labels), pts in self._items():
-            if dict(labels).get("job_id") != job_id or name not in name_to_attr:
+            if name not in name_to_attr or not match(dict(labels)):
                 continue
             first = min(first, pts[0][0])
             attr = name_to_attr[name]
+            # Prefix sums of the reset-aware increase, then O(log n) per output point.
+            ts = [p[0] for p in pts]
+            inc = [0.0]
+            for (_, a), (_, b) in zip(pts, pts[1:]):
+                inc.append(inc[-1] + (b - a if b >= a else b))
             for i, t in enumerate(times):
-                out[attr][i] += self._rate(pts, t - win, t)
-        # Like Prometheus, return no points from before the job was first seen.
+                lo, hi = bisect_left(ts, t - win), bisect_right(ts, t) - 1
+                if hi > lo and ts[hi] > ts[lo]:
+                    out[attr][i] += (inc[hi] - inc[lo]) / (ts[hi] - ts[lo])
+        # Like Prometheus, return no points from before the data starts.
         return {k: [(t, v) for t, v in zip(times, vals) if t >= first + step_s]
                 for k, vals in out.items()}
 

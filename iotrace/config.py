@@ -54,6 +54,21 @@ class Settings:
     notify_owners: bool = False                  # friendly email to job owner
     user_email_domain: str = ""                  # user@<domain> for owner emails
 
+    # Login. "local" = accounts in users_file; "ldap" = LDAP bind, plus local accounts
+    # (so a local admin still works if LDAP is down); "none" = no login (development only).
+    auth: str = "local"
+    users_file: str = "users.json"
+    secret_key: str = ""                         # signs session cookies; random per start if empty
+    session_hours: float = 12.0
+    cookie_secure: bool = False                  # set true when served over HTTPS
+    user_scope: str = "own"                      # what non-admins see: "own" jobs or "all"
+    admin_users: str = ""                        # comma separated; LDAP users who are admins
+    state_dir: str = ""                          # where alert acknowledgements are kept
+    ldap_url: str = ""                           # ldap://ldap.example.edu or ldaps://...
+    ldap_user_dn: str = "uid={username},ou=People,dc=example,dc=edu"
+    ldap_start_tls: bool = False
+    ldap_admin_group: str = ""                   # group DN whose members are admins
+
     thresholds: Thresholds = field(default_factory=Thresholds)
 
 

@@ -18,8 +18,8 @@ file system and why, with a plain-language explanation and a suggested fix.
 web dashboard, admin and job-owner notifications.
 
 **Status:** early prototype. Tested end to end with simulated data; not yet run against a
-production Lustre file system. The dashboard has no authentication, so expose it only
-on a trusted network.
+production Lustre file system. The dashboard requires a login, but is served over plain
+HTTP; put it behind an HTTPS reverse proxy before exposing it beyond a trusted network.
 
 ## Installing on a cluster
 
@@ -29,11 +29,11 @@ on a trusted network.
 **1. Get the bundle.** On any machine with internet (Linux, macOS, or Git Bash on Windows):
 
 ```bash
-bash packaging/make_bundle.sh        # -> dist/iotrace-0.1.0-bundle.tar.gz (~120 MB)
+bash packaging/make_bundle.sh        # -> dist/iotrace-<version>-bundle.tar.gz (~120 MB)
 ```
 
 The bundle carries wheels for Python 3.9–3.12 on Linux x86_64 plus Prometheus, so the
-cluster needs no internet. Copy it to each node and unpack: `tar xzf iotrace-*-bundle.tar.gz && cd iotrace-0.1.0`.
+cluster needs no internet. Copy it to each node and unpack: `tar xzf iotrace-*-bundle.tar.gz && cd iotrace-<version>`.
 (Running `install.sh` from a plain source checkout also works, but then it downloads from PyPI/GitHub.)
 
 **2. Try it with fake data on one node:**
@@ -137,16 +137,49 @@ be enabled by the admin (`jobid_var`), which IOTrace does not change.
 On a real MDS/OSS, `lctl get_param` usually needs root, so run the collector as a
 service there. The API and dashboard need no privileges.
 
+## Dashboard and login
+
+The dashboard has four tabs: **Overview** (cluster throughput with 1 h–7 d ranges and
+hover values, top offenders, alerts by type), **Jobs** (search, filters, sortable
+columns, CSV export, and a detail panel per job with history charts), **Alerts**
+(filters, acknowledge/snooze, a ready-to-send message for the job owner) and
+**Reports** (usage by user or account over 1/7/30 days, CSV export). Links such as
+`/#/jobs/4211873` can be shared.
+
+Everyone signs in. **Admins** see the whole cluster and can acknowledge alerts;
+**users** see only their own jobs, alerts and usage (`IOTRACE_USER_SCOPE=all` lets
+them see everything).
+
+- **Local accounts** live in `users.json` (PBKDF2-hashed passwords). Manage them with
+  `iotrace-ctl users list | add NAME [--admin] | passwd NAME | role NAME admin|user | del NAME`
+  (or `iotrace-users --file users.json ...`). Changes apply at once; deleting a user or
+  changing their password signs them out. The installer creates `admin` with a random
+  password in `/etc/iotrace/initial-admin-password`.
+- **Cluster (LDAP) accounts:** set `IOTRACE_AUTH=ldap`, `IOTRACE_LDAP_URL`,
+  `IOTRACE_LDAP_USER_DN` (e.g. `uid={username},ou=People,dc=example,dc=edu`) and
+  optionally `IOTRACE_LDAP_START_TLS=true`. Admins are members of
+  `IOTRACE_LDAP_ADMIN_GROUP` or listed in `IOTRACE_ADMIN_USERS`. Local accounts keep
+  working, so a local admin can still sign in if LDAP is down.
+- Sessions are HMAC-signed HttpOnly cookies (`IOTRACE_SECRET_KEY`, 12 h by default);
+  set `IOTRACE_COOKIE_SECURE=true` behind HTTPS. Five failed sign-ins lock that username
+  and address for 15 minutes. The page sends a strict Content-Security-Policy and every
+  state-changing request needs an `X-IOTrace: 1` header (CSRF protection).
+- `IOTRACE_AUTH=none` turns login off (development only; also enables `/docs`).
+
 ## API
+
+All endpoints except `/health` and `/auth/login` need a signed-in session.
 
 | endpoint | returns |
 |---|---|
+| `POST /auth/login`, `POST /auth/logout`, `GET /auth/me` | sign in / out, current user |
 | `GET /top-jobs?limit=20&sort=impact` | current per-job rates, impact score and rule flags; `sort` = impact, bandwidth, read, write, iops, metadata |
 | `GET /job/{id}?range_s=1800&step_s=30` | current rates, findings and time series for one job |
-| `GET /alerts?severity=critical` | current findings with explanation and suggested fix, plus recent notifications |
+| `GET /timeline?range_s=3600` | whole file system read/write/IOPS/metadata over time |
+| `GET /alerts?severity=critical` | open and acknowledged findings with explanation and fix |
+| `POST /alerts/ack`, `POST /alerts/unack` | admin: snooze an alert (job, rule, hours, note) |
 | `GET /report/weekly?days=7` | bytes/ops totals by user, account and top jobs |
-| `GET /health` | data source and per-collector status |
-| `GET /docs` | OpenAPI UI |
+| `GET /health` | `{"status"}` anonymously; data source and per-collector status when signed in |
 
 ## Detection rules
 
@@ -177,7 +210,9 @@ iotrace/collector/   lustre.py (parser, lctl reader), slurm.py, simulate.py, met
 iotrace/api/         main.py (FastAPI), sources.py (Prometheus or direct scrape)
 iotrace/rules.py     detection rules and explanations
 iotrace/notify.py    admin / owner notifications
-iotrace/dashboard/   single-page dashboard (no external assets)
+iotrace/auth.py      login: password hashing, users file, LDAP, sessions, lockout
+iotrace/users_cli.py iotrace-users account management
+iotrace/dashboard/   login page and single-page dashboard (no external assets, strict CSP)
 install.sh           cluster installer (demo / collector / server / uninstall)
 packaging/           make_bundle.sh (offline bundle), fetch_wheels.py
 tests/               pytest suite

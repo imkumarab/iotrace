@@ -4,277 +4,181 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>IOTrace</title>
-<style>
-:root {
-  --bg: #f6f7f9; --panel: #fff; --ink: #1b1f24; --muted: #5d6673; --line: #e3e6ea;
-  --accent: #2563eb; --read: #2563eb; --write: #d97706; --md: #7c3aed;
-  --warn-bg: #fff4d6; --warn: #8a5a00; --crit-bg: #fde2e1; --crit: #b42318; --ok: #15803d;
-  --row-hover: #f0f4ff; --sel: #e6edff;
-}
-@media (prefers-color-scheme: dark) {
-  :root {
-    --bg: #0f1216; --panel: #171b21; --ink: #e6e9ee; --muted: #98a2b3; --line: #2a3039;
-    --accent: #6ea0ff; --read: #6ea0ff; --write: #f5a524; --md: #a78bfa;
-    --warn-bg: #3a2e10; --warn: #f5c451; --crit-bg: #3d1716; --crit: #ff8a80; --ok: #4ade80;
-    --row-hover: #1e2530; --sel: #1d2a44;
-  }
-}
-* { box-sizing: border-box; }
-body { margin: 0; background: var(--bg); color: var(--ink);
-  font: 14px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
-header { display: flex; align-items: center; gap: 16px; padding: 14px 20px;
-  border-bottom: 1px solid var(--line); background: var(--panel); position: sticky; top: 0; z-index: 2; }
-header h1 { font-size: 17px; margin: 0; letter-spacing: .2px; }
-header .sub { color: var(--muted); font-size: 13px; }
-header .right { margin-left: auto; display: flex; align-items: center; gap: 12px; color: var(--muted); font-size: 13px; }
-.dot { width: 8px; height: 8px; border-radius: 50%; display: inline-block; background: var(--muted); margin-right: 6px; }
-.dot.ok { background: var(--ok); } .dot.bad { background: var(--crit); }
-main { padding: 16px 20px 40px; max-width: 1500px; margin: 0 auto; }
-.tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 12px; margin-bottom: 16px; }
-.tile { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; }
-.tile .k { color: var(--muted); font-size: 12px; text-transform: uppercase; letter-spacing: .4px; }
-.tile .v { font-size: 22px; font-weight: 600; margin-top: 2px; font-variant-numeric: tabular-nums; }
-.grid { display: grid; grid-template-columns: minmax(0, 1.7fr) minmax(0, 1fr); gap: 16px; }
-@media (max-width: 1050px) { .grid { grid-template-columns: 1fr; } }
-.panel { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
-.panel h2 { font-size: 14px; margin: 0; padding: 12px 14px; border-bottom: 1px solid var(--line);
-  display: flex; align-items: center; gap: 8px; }
-.panel h2 .hint { color: var(--muted); font-weight: 400; font-size: 12px; }
-.panel h2 select { margin-left: auto; }
-select, button { font: inherit; color: var(--ink); background: var(--panel); border: 1px solid var(--line);
-  border-radius: 6px; padding: 3px 8px; }
-.scroll { overflow-x: auto; }
-table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
-th, td { padding: 7px 10px; text-align: right; white-space: nowrap; border-bottom: 1px solid var(--line); }
-th { color: var(--muted); font-weight: 500; font-size: 12px; cursor: pointer; user-select: none; }
-th.l, td.l { text-align: left; }
-tbody tr { cursor: pointer; }
-tbody tr:hover { background: var(--row-hover); }
-tbody tr.sel { background: var(--sel); }
-.job { font-weight: 600; }
-.small { color: var(--muted); font-size: 12px; }
-.bar { height: 6px; border-radius: 3px; background: var(--line); width: 70px; display: inline-block; vertical-align: middle; overflow: hidden; }
-.bar i { display: block; height: 100%; background: var(--accent); }
-.tag { display: inline-block; font-size: 11px; padding: 1px 7px; border-radius: 10px; margin-right: 4px; white-space: nowrap; }
-.tag.warning { background: var(--warn-bg); color: var(--warn); }
-.tag.critical { background: var(--crit-bg); color: var(--crit); }
-.alerts { max-height: 640px; overflow-y: auto; }
-.alert { padding: 12px 14px; border-bottom: 1px solid var(--line); cursor: pointer; }
-.alert:hover { background: var(--row-hover); }
-.alert .t { font-weight: 600; display: flex; gap: 8px; align-items: center; }
-.alert p { margin: 6px 0 0; color: var(--ink); }
-.alert .fix { color: var(--muted); }
-.empty { padding: 24px 14px; color: var(--muted); text-align: center; }
-#detail { margin-top: 16px; display: none; }
-#detail .body { padding: 14px; }
-.charts { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 14px; }
-.chart h3 { font-size: 12px; color: var(--muted); font-weight: 500; margin: 0 0 4px; }
-.chart svg { width: 100%; height: 150px; display: block; }
-.legend { font-size: 12px; color: var(--muted); display: flex; gap: 12px; }
-.legend i { display: inline-block; width: 10px; height: 3px; vertical-align: middle; margin-right: 4px; }
-.kv { display: flex; flex-wrap: wrap; gap: 6px 22px; margin-bottom: 14px; }
-.kv div span { color: var(--muted); margin-right: 6px; }
-.finding { border-left: 3px solid var(--warn); padding: 6px 10px; margin: 10px 0; background: var(--bg); border-radius: 0 6px 6px 0; }
-.finding.critical { border-color: var(--crit); }
-.close { margin-left: auto; cursor: pointer; }
-.err { background: var(--crit-bg); color: var(--crit); padding: 10px 14px; border-radius: 8px; margin-bottom: 12px; display: none; }
-@media (max-width: 600px) { main { padding: 12px 16px; } header { flex-wrap: wrap; padding: 12px 16px; } }
-</style>
+<link rel="icon" href="/static/icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/static/app.css">
 </head>
 <body>
-<header>
-  <div>
-    <h1>IOTrace</h1>
-    <div class="sub">Who's hurting storage right now</div>
-  </div>
+<header class="top">
+  <div class="brand"><img src="/static/icon.svg" alt="" width="24" height="24">IOTrace</div>
+  <nav class="tabs" role="tablist" aria-label="Sections">
+    <button class="tab" role="tab" data-view="overview" aria-selected="true">Overview</button>
+    <button class="tab" role="tab" data-view="jobs" aria-selected="false">Jobs</button>
+    <button class="tab" role="tab" data-view="alerts" aria-selected="false">Alerts <span class="count hidden" id="alert-count"></span></button>
+    <button class="tab" role="tab" data-view="reports" aria-selected="false">Reports</button>
+  </nav>
   <div class="right">
     <span id="src"><span class="dot"></span>connecting…</span>
-    <span id="updated"></span>
-    <label><input type="checkbox" id="auto" checked> auto-refresh</label>
+    <span class="upd" id="updated"></span>
+    <label class="small">Refresh
+      <select id="refresh" aria-label="Auto refresh">
+        <option value="0">off</option><option value="10" selected>10 s</option>
+        <option value="30">30 s</option><option value="60">60 s</option>
+      </select>
+    </label>
+    <div class="userchip">
+      <span class="avatar" id="avatar" aria-hidden="true"></span>
+      <span><span id="uname"></span> <span class="role" id="urole"></span></span>
+      <button class="btn sm" id="logout">Sign out</button>
+    </div>
   </div>
 </header>
-<main>
-  <div class="err" id="err"></div>
-  <div class="tiles">
-    <div class="tile"><div class="k">Active jobs</div><div class="v" id="t-jobs">–</div></div>
-    <div class="tile"><div class="k">Read</div><div class="v" id="t-read">–</div></div>
-    <div class="tile"><div class="k">Write</div><div class="v" id="t-write">–</div></div>
-    <div class="tile"><div class="k">Data IOPS</div><div class="v" id="t-iops">–</div></div>
-    <div class="tile"><div class="k">Metadata ops/s</div><div class="v" id="t-md">–</div></div>
-    <div class="tile"><div class="k">Alerts</div><div class="v" id="t-alerts">–</div></div>
-  </div>
 
-  <div class="grid">
-    <section class="panel">
-      <h2>Top jobs <span class="hint" id="window"></span>
-        <select id="sort">
-          <option value="impact">by impact</option>
-          <option value="bandwidth">by bandwidth</option>
-          <option value="read">by read</option>
-          <option value="write">by write</option>
-          <option value="iops">by IOPS</option>
-          <option value="metadata">by metadata</option>
-        </select>
-      </h2>
+<main>
+  <div class="banner err hidden" id="err" role="alert"></div>
+  <div class="banner info hidden" id="scope-note"></div>
+
+  <!-- ===================== Overview ===================== -->
+  <section id="view-overview" data-view-panel="overview">
+    <div class="tiles" id="tiles"></div>
+    <div class="card">
+      <div class="hd"><h3>File system throughput</h3>
+        <div class="legend" id="tl-legend"></div>
+        <div class="sp"><div class="seg" id="tl-range" role="group" aria-label="Time range">
+          <button data-r="3600" aria-pressed="true">1 h</button><button data-r="21600" aria-pressed="false">6 h</button>
+          <button data-r="86400" aria-pressed="false">24 h</button><button data-r="604800" aria-pressed="false">7 d</button>
+        </div></div>
+      </div>
+      <div class="bd">
+        <div class="chart" id="tl-bw"></div>
+        <div class="grid2">
+          <div><h4 class="small muted">Data IOPS</h4><div class="chart short" id="tl-iops"></div></div>
+          <div><h4 class="small muted">Metadata ops/s</h4><div class="chart short" id="tl-md"></div></div>
+        </div>
+      </div>
+    </div>
+    <div class="grid2">
+      <div class="card"><div class="hd"><h3>Hurting storage most</h3><span class="sp small muted">by impact · click for detail</span></div>
+        <ul class="rank" id="ov-top"></ul></div>
+      <div class="card"><div class="hd"><h3>Open alerts by type</h3><span class="sp small muted">click to filter</span></div>
+        <ul class="rank" id="ov-rules"></ul></div>
+    </div>
+  </section>
+
+  <!-- ===================== Jobs ===================== -->
+  <section id="view-jobs" data-view-panel="jobs" class="hidden">
+    <div class="card">
+      <div class="hd">
+        <div class="filters">
+          <input type="search" id="f-q" placeholder="Search job, name or user" aria-label="Search jobs">
+          <select id="f-user" aria-label="User"></select>
+          <select id="f-account" aria-label="Account"></select>
+          <select id="f-partition" aria-label="Partition"></select>
+          <label class="small"><input type="checkbox" id="f-issues"> only with issues</label>
+          <button class="btn sm ghost" id="f-clear">Clear</button>
+        </div>
+        <div class="sp"><span class="small muted" id="f-count"></span>
+          <button class="btn sm" id="jobs-csv">Export CSV</button></div>
+      </div>
       <div class="scroll">
-        <table>
+        <table class="data" id="jobs-table">
           <thead><tr>
-            <th class="l">Job</th><th class="l">User / account</th><th class="l">Partition</th>
-            <th data-s="read">Read/s</th><th data-s="write">Write/s</th><th data-s="iops">IOPS</th>
-            <th>Avg I/O</th><th data-s="metadata">Meta ops/s</th><th data-s="impact">Impact</th><th class="l">Issues</th>
+            <th class="l sortable" data-k="job_id">Job</th>
+            <th class="l sortable" data-k="user">User / account</th>
+            <th class="l sortable" data-k="partition">Partition</th>
+            <th class="sortable" data-k="read_Bps">Read/s</th>
+            <th class="sortable" data-k="write_Bps">Write/s</th>
+            <th class="sortable" data-k="iops">IOPS</th>
+            <th class="sortable" data-k="avg_io_size">Avg I/O</th>
+            <th class="sortable" data-k="md_ops_total">Meta ops/s</th>
+            <th class="sortable" data-k="impact">Impact</th>
+            <th class="l">Issues</th>
           </tr></thead>
-          <tbody id="rows"><tr><td colspan="10" class="empty">Loading…</td></tr></tbody>
+          <tbody id="jobs-rows"></tbody>
         </table>
       </div>
-    </section>
+      <div class="pager"><span id="pg-info"></span>
+        <button class="btn sm" id="pg-prev">Previous</button><button class="btn sm" id="pg-next">Next</button></div>
+    </div>
+  </section>
 
-    <section class="panel">
-      <h2>Alerts <span class="hint">plain-language explanation and suggested fix</span></h2>
-      <div class="alerts" id="alerts"><div class="empty">Loading…</div></div>
-    </section>
-  </div>
-
-  <section class="panel" id="detail">
-    <h2><span id="d-title">Job</span> <span class="hint" id="d-sub"></span>
-      <span class="close" id="d-close" title="close">✕</span></h2>
-    <div class="body">
-      <div class="kv" id="d-kv"></div>
-      <div id="d-findings"></div>
-      <div class="charts">
-        <div class="chart"><h3>Bandwidth</h3><div class="legend"><span><i style="background:var(--read)"></i>read</span><span><i style="background:var(--write)"></i>write</span></div><svg id="c-bw"></svg></div>
-        <div class="chart"><h3>Data IOPS</h3><div class="legend"><span><i style="background:var(--read)"></i>read</span><span><i style="background:var(--write)"></i>write</span></div><svg id="c-iops"></svg></div>
-        <div class="chart"><h3>Metadata ops/s</h3><div class="legend"><span><i style="background:var(--md)"></i>all metadata ops</span></div><svg id="c-md"></svg></div>
+  <!-- ===================== Alerts ===================== -->
+  <section id="view-alerts" data-view-panel="alerts" class="hidden">
+    <div class="card">
+      <div class="hd">
+        <div class="filters">
+          <div class="seg" id="a-sev" role="group" aria-label="Severity">
+            <button data-s="" aria-pressed="true">All</button><button data-s="critical" aria-pressed="false">Critical</button>
+            <button data-s="warning" aria-pressed="false">Warning</button>
+          </div>
+          <select id="a-rule" aria-label="Alert type"></select>
+          <input type="search" id="a-q" placeholder="Search job or user" aria-label="Search alerts">
+        </div>
+        <span class="sp small muted" id="a-count"></span>
       </div>
+      <div id="a-list"></div>
+      <details class="more" id="a-acked-wrap"><summary id="a-acked-sum">Acknowledged</summary><div id="a-acked"></div></details>
+      <details class="more hidden" id="a-sent-wrap"><summary>Recently notified</summary><div id="a-sent"></div></details>
+    </div>
+  </section>
+
+  <!-- ===================== Reports ===================== -->
+  <section id="view-reports" data-view-panel="reports" class="hidden">
+    <div class="card">
+      <div class="hd"><h3>Usage report</h3>
+        <div class="seg" id="r-days" role="group" aria-label="Period">
+          <button data-d="1" aria-pressed="false">24 h</button><button data-d="7" aria-pressed="true">7 days</button>
+          <button data-d="30" aria-pressed="false">30 days</button>
+        </div>
+        <div class="seg" id="r-by" role="group" aria-label="Group by">
+          <button data-b="user" aria-pressed="true">By user</button><button data-b="account" aria-pressed="false">By account</button>
+        </div>
+        <div class="sp"><button class="btn sm" id="r-csv">Export CSV</button></div>
+      </div>
+      <div class="banner info hidden" id="r-note"></div>
+      <div class="scroll"><table class="data">
+        <thead><tr><th class="l" id="r-col">User</th><th>Jobs</th><th>Read</th><th>Written</th><th class="l">Share of total</th><th>Data ops</th><th>Metadata ops</th></tr></thead>
+        <tbody id="r-rows"></tbody>
+      </table></div>
     </div>
   </section>
 </main>
 
-<script>
-const $ = id => document.getElementById(id);
-const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
-const units = ["B", "KiB", "MiB", "GiB", "TiB"];
-function bytes(n) { let i = 0; while (Math.abs(n) >= 1024 && i < units.length - 1) { n /= 1024; i++; }
-  return (i === 0 ? n.toFixed(0) : n.toFixed(n < 10 ? 2 : 1)) + " " + units[i]; }
-function num(n) { return n >= 1e6 ? (n / 1e6).toFixed(1) + "M" : n >= 1e4 ? (n / 1e3).toFixed(1) + "k" : Math.round(n).toLocaleString(); }
+<!-- job drawer -->
+<div class="scrim hidden" id="scrim"></div>
+<aside class="drawer hidden" id="drawer" role="dialog" aria-modal="true" aria-labelledby="d-title">
+  <div class="dh">
+    <div>
+      <h3 id="d-title">Job</h3>
+      <div class="small muted" id="d-sub"></div>
+    </div>
+    <div class="seg push" id="d-range" role="group" aria-label="History range">
+      <button data-r="900" aria-pressed="false">15 m</button><button data-r="3600" aria-pressed="true">1 h</button>
+      <button data-r="21600" aria-pressed="false">6 h</button><button data-r="86400" aria-pressed="false">24 h</button>
+    </div>
+    <button class="btn sm" id="d-close" aria-label="Close">✕</button>
+  </div>
+  <div class="db">
+    <div class="kv" id="d-kv"></div>
+    <div id="d-findings"></div>
+    <div class="card"><div class="bd">
+      <div class="charts3">
+        <div class="chart" id="d-bw"><h4>Bandwidth</h4></div>
+        <div class="chart" id="d-iops"><h4>Data IOPS</h4></div>
+        <div class="chart" id="d-md"><h4>Metadata ops/s</h4></div>
+      </div>
+    </div></div>
+  </div>
+</aside>
 
-let selected = null, sort = "impact", timer = null;
-try { sort = localStorage.getItem("iotrace.sort") || sort; } catch (e) {}
-$("sort").value = sort;
+<div class="modal hidden" id="modal" role="dialog" aria-modal="true" aria-labelledby="m-title">
+  <div class="box">
+    <h3 id="m-title"></h3>
+    <div id="m-body"></div>
+    <div class="acts" id="m-acts"></div>
+  </div>
+</div>
+<div class="toasts" id="toasts" aria-live="polite"></div>
 
-async function get(path) {
-  const r = await fetch(path);
-  if (!r.ok) throw new Error(`${path}: ${r.status} ${(await r.text()).slice(0, 200)}`);
-  return r.json();
-}
-
-function showErr(e) { $("err").style.display = e ? "block" : "none"; $("err").textContent = e ? String(e.message || e) : ""; }
-
-async function refresh() {
-  try {
-    const [top, al, health] = await Promise.all([get(`/top-jobs?limit=30&sort=${sort}`), get("/alerts"), get("/health")]);
-    showErr(null);
-    const s = top.summary;
-    $("t-jobs").textContent = s.jobs; $("t-read").textContent = bytes(s.read_Bps) + "/s";
-    $("t-write").textContent = bytes(s.write_Bps) + "/s"; $("t-iops").textContent = num(s.iops);
-    $("t-md").textContent = num(s.md_ops);
-    $("t-alerts").innerHTML = `${s.alerts}` + (s.critical ? ` <span class="tag critical">${s.critical} critical</span>` : "");
-    $("window").textContent = `rates over last ${top.window_s}s`;
-    $("src").innerHTML = `<span class="dot ${health.collector_up ? "ok" : "bad"}"></span>${esc(health.source)} source`;
-    $("updated").textContent = "updated " + new Date().toLocaleTimeString();
-    renderRows(top.jobs); renderAlerts(al.alerts);
-    if (selected) loadJob(selected, false);
-  } catch (e) { showErr(e); }
-}
-
-function renderRows(jobs) {
-  if (!jobs.length) { $("rows").innerHTML = `<tr><td colspan="10" class="empty">No job I/O seen yet. Is the collector running?</td></tr>`; return; }
-  const maxImpact = Math.max(1, ...jobs.map(j => j.impact));
-  $("rows").innerHTML = jobs.map(j => `
-    <tr data-job="${esc(j.job_id)}" class="${j.job_id === selected ? "sel" : ""}">
-      <td class="l"><span class="job">${esc(j.job_id)}</span><div class="small">${esc(j.job_name)}</div></td>
-      <td class="l">${esc(j.user)}<div class="small">${esc(j.account)}</div></td>
-      <td class="l">${esc(j.partition)}</td>
-      <td>${bytes(j.read_Bps)}</td><td>${bytes(j.write_Bps)}</td>
-      <td>${num(j.iops)}</td><td>${j.iops ? bytes(j.avg_io_size) : "–"}</td>
-      <td>${num(j.md_ops_total)}</td>
-      <td title="${j.impact}"><span class="bar"><i style="width:${Math.min(100, 100 * j.impact / maxImpact)}%"></i></span> ${j.impact.toFixed(2)}</td>
-      <td class="l">${j.flags.map(f => `<span class="tag ${f.severity}">${esc(f.title)}</span>`).join("")}</td>
-    </tr>`).join("");
-}
-
-function renderAlerts(alerts) {
-  if (!alerts.length) { $("alerts").innerHTML = `<div class="empty">No storage problems detected right now.</div>`; return; }
-  $("alerts").innerHTML = alerts.map(a => `
-    <div class="alert" data-job="${esc(a.job_id)}">
-      <div class="t"><span class="tag ${a.severity}">${a.severity}</span>${esc(a.title)}
-        <span class="small">job ${esc(a.job_id)} · ${esc(a.user)}</span></div>
-      <p>${esc(a.explanation)}</p>
-      <p class="fix"><b>Fix:</b> ${esc(a.suggestion)}</p>
-    </div>`).join("");
-}
-
-function chart(svg, series, fmt) {
-  const W = svg.clientWidth || 400, H = 150, P = { l: 58, r: 8, t: 8, b: 20 };
-  const all = series.flatMap(s => s.data);
-  if (!all.length) { svg.innerHTML = `<text x="${W / 2}" y="${H / 2}" text-anchor="middle" fill="var(--muted)" font-size="12">no data yet</text>`; return; }
-  const t0 = Math.min(...all.map(p => p[0])), t1 = Math.max(...all.map(p => p[0]));
-  const vmax = Math.max(1e-9, ...all.map(p => p[1])) * 1.1;
-  const x = t => P.l + (W - P.l - P.r) * (t1 > t0 ? (t - t0) / (t1 - t0) : 0);
-  const y = v => H - P.b - (H - P.t - P.b) * v / vmax;
-  let g = "";
-  for (let i = 0; i <= 3; i++) {
-    const v = vmax * i / 3, yy = y(v);
-    g += `<line x1="${P.l}" x2="${W - P.r}" y1="${yy}" y2="${yy}" stroke="var(--line)"/>`;
-    g += `<text x="${P.l - 6}" y="${yy + 4}" text-anchor="end" fill="var(--muted)" font-size="10">${fmt(v)}</text>`;
-  }
-  const fmtT = t => new Date(t * 1000).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
-  g += `<text x="${P.l}" y="${H - 4}" fill="var(--muted)" font-size="10">${fmtT(t0)}</text>`;
-  g += `<text x="${W - P.r}" y="${H - 4}" text-anchor="end" fill="var(--muted)" font-size="10">${fmtT(t1)}</text>`;
-  for (const s of series) {
-    if (!s.data.length) continue;
-    const d = s.data.map((p, i) => `${i ? "L" : "M"}${x(p[0]).toFixed(1)},${y(p[1]).toFixed(1)}`).join("");
-    g += `<path d="${d}" fill="none" stroke="${s.color}" stroke-width="2" stroke-linejoin="round"/>`;
-  }
-  svg.setAttribute("viewBox", `0 0 ${W} ${H}`);
-  svg.innerHTML = g;
-}
-
-async function loadJob(id, scroll = true) {
-  selected = id;
-  document.querySelectorAll("#rows tr").forEach(tr => tr.classList.toggle("sel", tr.dataset.job === id));
-  try {
-    const j = await get(`/job/${encodeURIComponent(id)}?range_s=1800&step_s=30`);
-    $("detail").style.display = "block";
-    const c = j.current || {};
-    $("d-title").textContent = `Job ${j.job_id}`;
-    $("d-sub").textContent = j.active ? `${c.job_name || ""} · ${c.user}/${c.account} · ${c.partition}` : "no longer active";
-    $("d-kv").innerHTML = j.active ? [
-      ["Read", bytes(c.read_Bps) + "/s"], ["Write", bytes(c.write_Bps) + "/s"],
-      ["IOPS", num(c.iops)], ["Avg I/O", c.iops ? bytes(c.avg_io_size) : "–"],
-      ["Metadata", num(c.md_ops_total) + " ops/s"],
-      ["Top meta ops", Object.entries(c.md_ops).sort((a, b) => b[1] - a[1]).slice(0, 4).map(([k, v]) => `${k} ${num(v)}`).join(", ") || "–"],
-      ["Impact", j.impact.toFixed(2)],
-    ].map(([k, v]) => `<div><span>${k}</span>${esc(v)}</div>`).join("") : "";
-    $("d-findings").innerHTML = j.findings.length ? j.findings.map(f => `
-      <div class="finding ${f.severity}"><b>${esc(f.title)}</b> <span class="tag ${f.severity}">${f.severity}</span>
-        <div>${esc(f.explanation)}</div><div class="small"><b>Suggested fix:</b> ${esc(f.suggestion)}</div></div>`).join("")
-      : `<div class="small" style="margin-bottom:10px">No issues detected for this job.</div>`;
-    const h = j.history;
-    chart($("c-bw"), [{ data: h.read_Bps, color: "var(--read)" }, { data: h.write_Bps, color: "var(--write)" }], v => bytes(v) + "/s");
-    chart($("c-iops"), [{ data: h.read_iops, color: "var(--read)" }, { data: h.write_iops, color: "var(--write)" }], num);
-    chart($("c-md"), [{ data: h.md_ops, color: "var(--md)" }], num);
-    if (scroll) $("detail").scrollIntoView({ behavior: "smooth", block: "start" });
-  } catch (e) { showErr(e); }
-}
-
-$("rows").addEventListener("click", e => { const tr = e.target.closest("tr[data-job]"); if (tr) loadJob(tr.dataset.job); });
-$("alerts").addEventListener("click", e => { const a = e.target.closest("[data-job]"); if (a) loadJob(a.dataset.job); });
-$("d-close").onclick = () => { selected = null; $("detail").style.display = "none"; refresh(); };
-$("sort").onchange = e => { sort = e.target.value; try { localStorage.setItem("iotrace.sort", sort); } catch (x) {} refresh(); };
-document.querySelectorAll("th[data-s]").forEach(th => th.onclick = () => { $("sort").value = th.dataset.s; $("sort").onchange({ target: $("sort") }); });
-function schedule() { clearInterval(timer); if ($("auto").checked) timer = setInterval(refresh, 10000); }
-$("auto").onchange = schedule;
-refresh(); schedule();
-</script>
+<script src="/static/app.js"></script>
 </body>
 </html>

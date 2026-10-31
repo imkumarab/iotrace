@@ -7,3 +7,5 @@ run/
 config.yaml
 dist/
 build/
+users.json
+initial-admin-password

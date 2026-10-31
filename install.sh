@@ -117,7 +117,7 @@ uninstall() {
     say "removed $PREFIX"
   fi
   if [ $PURGE -eq 1 ]; then
-    rm -rf "$conf" "${PROM_DATA_DIR:-$PROM_DATA}"
+    rm -rf "$conf" "${PROM_DATA_DIR:-$PROM_DATA}" ${STATE_DIR_PATH:+"$STATE_DIR_PATH"}
     if [ "${CREATED_USER:-0}" = 1 ] && id iotrace >/dev/null 2>&1; then userdel iotrace || true; fi
     say "removed config ($conf) and data"
   else
@@ -256,10 +256,19 @@ fi
 
 # ---------------------------------------------------------------- settings file
 ENV_FILE=$CONF_DIR/iotrace.env
+USERS_FILE=$CONF_DIR/users.json
+if [ $NO_SYSTEMD -eq 0 ]; then STATE_DIR=/var/lib/iotrace; else STATE_DIR=$PREFIX/data/state; fi
+# Settings the admin added (SMTP, LDAP, the session key, ...) survive a reinstall;
+# only the lines this installer manages are rewritten.
+KEEP=""
 if [ -f "$ENV_FILE" ]; then
   cp "$ENV_FILE" "$ENV_FILE.bak-$(date +%Y%m%d%H%M%S)"
-  say "previous settings saved as $ENV_FILE.bak-*"
+  KEEP=$(grep -E '^IOTRACE_[A-Z_]+=' "$ENV_FILE" \
+    | grep -vE '^IOTRACE_(PROMETHEUS_URL|COLLECTOR_URL|USERS_FILE|STATE_DIR)=' || true)
+  say "kept your settings; previous file saved as $ENV_FILE.bak-*"
 fi
+kept() { printf '%s\n' "$KEEP" | grep -q "^$1="; }
+default() { kept "$1" || echo "$1=$2"; }
 collector_args="--fs $FS --host ${COLLECTOR_HOST:-0.0.0.0} --port $COLLECTOR_PORT"
 [ $SIMULATE -eq 1 ] && collector_args="--simulate $collector_args"
 {
@@ -271,7 +280,22 @@ collector_args="--fs $FS --host ${COLLECTOR_HOST:-0.0.0.0} --port $COLLECTOR_POR
   echo "PROM_PORT=$PROM_PORT"
   if [ -n "$PROM_URL" ]; then echo "IOTRACE_PROMETHEUS_URL=$PROM_URL"
   else echo "IOTRACE_COLLECTOR_URL=$COLLECTORS"; fi
-  echo "IOTRACE_NOTIFY_CHANNEL=log"
+  echo "IOTRACE_USERS_FILE=$USERS_FILE"
+  echo "IOTRACE_STATE_DIR=$STATE_DIR"
+  [ -n "$KEEP" ] && printf '%s\n' "$KEEP"
+  default IOTRACE_AUTH local
+  # Signs login cookies; keep it secret. Changing it signs everyone out.
+  default IOTRACE_SECRET_KEY "$("$PY" -c 'import secrets; print(secrets.token_urlsafe(32))')"
+  default IOTRACE_USER_SCOPE own
+  default IOTRACE_NOTIFY_CHANNEL log
+  echo "# --- login with cluster (LDAP) accounts: set IOTRACE_AUTH=ldap and:"
+  echo "# IOTRACE_LDAP_URL=ldap://ldap.example.edu"
+  echo "# IOTRACE_LDAP_USER_DN=uid={username},ou=People,dc=example,dc=edu"
+  echo "# IOTRACE_LDAP_START_TLS=true"
+  echo "# IOTRACE_LDAP_ADMIN_GROUP=cn=hpcadmins,ou=Group,dc=example,dc=edu"
+  echo "# IOTRACE_ADMIN_USERS=alice,bob"
+  echo "# IOTRACE_COOKIE_SECURE=true          # when served over HTTPS"
+  echo "# --- notifications:"
   echo "# IOTRACE_NOTIFY_CHANNEL=smtp"
   echo "# IOTRACE_SMTP_HOST=smtp.example.edu"
   echo "# IOTRACE_SMTP_USER="
@@ -281,6 +305,16 @@ collector_args="--fs $FS --host ${COLLECTOR_HOST:-0.0.0.0} --port $COLLECTOR_POR
   echo "# IOTRACE_USER_EMAIL_DOMAIN=example.edu"
 } > "$ENV_FILE"
 chmod 640 "$ENV_FILE"
+chmod 600 "$ENV_FILE".bak-* 2>/dev/null || true   # backups hold the session key too
+mkdir -p "$STATE_DIR"
+
+# First admin account, if there is none yet. The password goes to a root-only file,
+# never to the terminal or logs.
+if [ $WANT_API -eq 1 ] && [ ! -s "$USERS_FILE" ]; then
+  "$PREFIX/.venv/bin/iotrace-users" --file "$USERS_FILE" add admin --admin \
+    --generate-to "$CONF_DIR/initial-admin-password" >/dev/null
+  FIRST_ADMIN=1
+fi
 
 COMPONENTS=""
 [ $WANT_COLLECTOR -eq 1 ] && COMPONENTS="$COMPONENTS collector"
@@ -301,6 +335,7 @@ if [ $NO_SYSTEMD -eq 0 ]; then
     CREATED_USER=1
   fi
   chgrp iotrace "$ENV_FILE"
+  if [ -f "$USERS_FILE" ]; then chgrp iotrace "$USERS_FILE"; chmod 640 "$USERS_FILE"; fi
   harden="NoNewPrivileges=yes
 ProtectSystem=strict
 ProtectHome=read-only
@@ -373,6 +408,7 @@ After=network-online.target iotrace-prometheus.service iotrace-collector.service
 EnvironmentFile=$ENV_FILE
 ExecStart=$CMD_API --host \${API_HOST} --port \${API_PORT}
 User=iotrace
+StateDirectory=iotrace
 Restart=on-failure
 RestartSec=5
 $harden_unpriv
@@ -411,7 +447,9 @@ case \${1:-status} in
   logs)
     if [ "\$MODE" = systemd ]; then exec journalctl -n 50 --no-pager \$(for c in \$COMPONENTS; do printf -- '-u iotrace-%s ' "\$c"; done); fi
     exec tail -n 30 \$(for c in \$COMPONENTS; do printf '%s ' "\$PREFIX/logs/\$c.log"; done) ;;
-  *) echo "usage: iotrace-ctl start|stop|restart|status|logs"; exit 1 ;;
+  users)   # dashboard accounts: iotrace-ctl users list|add|passwd|role|del ...
+    shift; exec "$PREFIX/.venv/bin/iotrace-users" --file "$USERS_FILE" "\$@" ;;
+  *) echo "usage: iotrace-ctl start|stop|restart|status|logs|users"; exit 1 ;;
 esac
 case \$1 in
   stop|restart)
@@ -450,6 +488,7 @@ MODE=$([ $NO_SYSTEMD -eq 0 ] && echo systemd || echo nohup)
 PREFIX=$PREFIX
 COMPONENTS="$COMPONENTS"
 PROM_DATA_DIR=$PROM_DATA
+STATE_DIR_PATH=$STATE_DIR
 CREATED_USER=$CREATED_USER
 EOF
 
@@ -493,6 +532,13 @@ fi
 echo
 say "settings:  $ENV_FILE"
 say "control:   $PREFIX/bin/iotrace-ctl start|stop|restart|status|logs"
+if [ $WANT_API -eq 1 ]; then
+  say "accounts:  $PREFIX/bin/iotrace-ctl users list|add NAME [--admin]|passwd NAME|del NAME"
+  if [ "${FIRST_ADMIN:-0}" = 1 ]; then
+    say "first sign-in: user 'admin', password in $CONF_DIR/initial-admin-password"
+    say "           change it after signing in (iotrace-ctl users passwd admin), then delete that file"
+  fi
+fi
 if [ "$ROLE" = server ] && [ $WANT_PROM -eq 0 ] && [ $NO_PROM -eq 0 ]; then
   say "using existing Prometheus $PROM_URL: add this scrape job to its prometheus.yml:"
   printf '  - job_name: iotrace\n    static_configs:\n      - targets: [%s]\n' \

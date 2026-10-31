@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sign in · IOTrace</title>
+<link rel="icon" href="/static/icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/static/app.css">
+</head>
+<body class="login">
+<main class="login-card" aria-labelledby="t">
+  <div class="brand"><img src="/static/icon.svg" alt="" width="30" height="30"><span id="t">IOTrace</span></div>
+  <p class="sub">Storage observability for your cluster</p>
+  <form id="form" novalidate>
+    <div class="field">
+      <label for="username">Username</label>
+      <input id="username" name="username" type="text" autocomplete="username" autocapitalize="none" spellcheck="false" required autofocus>
+    </div>
+    <div class="field">
+      <label for="password">Password</label>
+      <div class="pw">
+        <input id="password" name="password" type="password" autocomplete="current-password" required>
+        <button type="button" class="btn ghost sm" id="show" aria-pressed="false" aria-controls="password">Show</button>
+      </div>
+    </div>
+    <div class="msg" id="msg" role="alert" aria-live="assertive"></div>
+    <button class="btn primary" id="submit" type="submit">Sign in</button>
+  </form>
+  <div class="foot" id="foot">Use your cluster account, or ask an admin for access.</div>
+</main>
+<script src="/static/login.js"></script>
+</body>
+</html>

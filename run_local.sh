@@ -17,6 +17,14 @@ start() {
     "$PY" -m pip install -q -e ".[dev]"
   fi
   export IOTRACE_COLLECTOR_URL="http://127.0.0.1:${COLLECTOR_PORT}/metrics"
+  export IOTRACE_USERS_FILE=${IOTRACE_USERS_FILE:-$PWD/users.json} IOTRACE_STATE_DIR=$PWD/run
+  # Session key kept across restarts so people stay signed in.
+  [ -s run/secret ] || (umask 077; "$PY" -c 'import secrets; print(secrets.token_urlsafe(32))' > run/secret)
+  IOTRACE_SECRET_KEY=$(cat run/secret); export IOTRACE_SECRET_KEY
+  if [ ! -s "$IOTRACE_USERS_FILE" ]; then
+    "$PY" -m iotrace.users_cli add admin --admin --generate-to initial-admin-password
+    echo "first sign-in: user 'admin', password in $PWD/initial-admin-password"
+  fi
   setsid nohup "$PY" -m iotrace.collector --simulate --host 127.0.0.1 --port "$COLLECTOR_PORT" \
     > logs/collector.log 2>&1 < /dev/null &
   echo $! > run/collector.pid
