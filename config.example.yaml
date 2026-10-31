@@ -1,0 +1,26 @@
+# Copy to config.yaml and point IOTRACE_CONFIG at it. Env vars (IOTRACE_*) override this file.
+# Never put passwords here if the file is shared; use IOTRACE_SMTP_PASSWORD in the environment.
+
+prometheus_url: ""                       # e.g. http://prometheus:9090 ; empty = scrape collector directly
+collector_url: http://127.0.0.1:9105/metrics
+rate_window_s: 60
+
+notify_channel: log                      # log | webhook | smtp
+notify_interval_s: 60
+notify_webhook_url: ""                   # Slack/Teams/Mattermost incoming webhook
+smtp_host: ""
+smtp_port: 587
+smtp_from: iotrace@example.edu
+admin_emails: ""                         # comma separated
+notify_owners: false                     # friendly email to the job owner
+user_email_domain: ""                    # owners are emailed at <user>@<domain>
+
+thresholds:
+  small_file_open_rate: 200              # opens+creates per second
+  small_file_max_avg_io: 131072          # bytes
+  metadata_ops_rate: 2000                # metadata ops per second
+  low_io_min_iops: 500
+  low_io_max_avg_io: 65536               # bytes
+  bandwidth_bytes_rate: 2147483648       # 2 GiB/s
+  bandwidth_sustain_s: 300
+  critical_factor: 4
